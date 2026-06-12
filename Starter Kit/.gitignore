@@ -19,6 +19,21 @@ mcpd.log
 
 # Environment
 .env
+.env*.local
 
 # OS
 .DS_Store
+
+# SQLite Databases
+*.db
+database/*.db
+
+# Next.js
+frontend-next/node_modules/
+frontend-next/.next/
+frontend-next/out/
+frontend-next/build/
+.vercel
+*.log
+npm-debug.log*
+

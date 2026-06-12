@@ -10,7 +10,9 @@ dependencies = [
     "mcpd>=0.1.0",
     "mozilla-ai-tinyagent>=0.1.0",
     "mcp>=1.0.0",
-    "streamlit>=1.30.0",
+    "fastapi>=0.100.0",
+    "uvicorn>=0.22.0",
+    "python-multipart>=0.0.6",
 ]
 
 [project.scripts]
