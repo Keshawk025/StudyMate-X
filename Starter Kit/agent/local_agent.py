@@ -27,6 +27,11 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+# Default endpoints falling back to environment variables
+DEFAULT_ENCODERFILE_URL = os.environ.get("ENCODERFILE_URL", "http://localhost:8085")
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
+
+
 def load_vector_store(path: str) -> Dict[str, Any]:
     """Load the local vector store from disk.
 
@@ -145,9 +150,9 @@ def generate_answer(
 def run_local_agent(
     query: str,
     vector_store_path: str = "./vector_store.json",
-    encoderfile_url: str = "http://localhost:8085",
+    encoderfile_url: str = DEFAULT_ENCODERFILE_URL,
     model_id: str = "openai/local",
-    model_api_base: str = "http://localhost:8086/v1",
+    model_api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> Dict[str, Any]:
     """Execute the local RAG agent pipeline.
 
@@ -217,13 +222,13 @@ def run_local_agent(
         }
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="Local Document RAG Agent")
     parser.add_argument("query", help="Question to ask the local agent")
     parser.add_argument("--vector-store", default="./vector_store.json", help="Path to vector store JSON")
-    parser.add_argument("--encoderfile-url", default="http://localhost:8085", help="URL of encoderfile server")
+    parser.add_argument("--encoderfile-url", default=DEFAULT_ENCODERFILE_URL, help="URL of encoderfile server")
     parser.add_argument("--model", default="openai/local", help="Model ID")
-    parser.add_argument("--api-base", default="http://localhost:8086/v1", help="API base URL")
+    parser.add_argument("--api-base", default=DEFAULT_MODEL_API_BASE, help="API base URL")
     args = parser.parse_args()
 
     result = run_local_agent(
@@ -237,3 +242,8 @@ if __name__ == "__main__":
     print("=" * 60)
     for k, v in result.items():
         print(f"{k.upper()}: {v}")
+
+
+if __name__ == "__main__":
+    main()
+

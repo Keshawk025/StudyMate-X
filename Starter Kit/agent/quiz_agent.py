@@ -16,6 +16,9 @@ from typing import Any, Dict, List, Optional
 
 from tinyagent import AgentConfig, TinyAgent
 
+# Default endpoints falling back to environment variables
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
+
 # Set up logging configuration
 logging.basicConfig(
     level=logging.INFO,
@@ -140,7 +143,7 @@ def generate_quiz(
     num_questions: int = 3,
     question_types: List[str] = ["mcq", "tf", "short"],
     model_id: str = "openai/local",
-    api_base: str = "http://localhost:8086/v1",
+    api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> List[Dict[str, Any]]:
     """Generate quiz questions based on the provided document context.
 
@@ -193,7 +196,7 @@ def generate_quiz(
         ]
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="Quiz Generator CLI")
     parser.add_argument(
         "context",
@@ -218,7 +221,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--api-base",
-        default="http://localhost:8086/v1",
+        default=DEFAULT_MODEL_API_BASE,
         help="API base URL",
     )
     args = parser.parse_args()
@@ -240,3 +243,8 @@ if __name__ == "__main__":
     print("\nQuiz Agent Results:")
     print("=" * 60)
     print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
+

@@ -367,6 +367,25 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     logger.info("Synthesizing final answer using llamafile")
     synthesized_answer = synthesize_answer(query, context_text, is_local)
 
+    # Save to history database
+    try:
+        from database.history_db import add_history_entry
+        urls = []
+        if is_local:
+            urls = [r["source"] for r in local_results]
+        else:
+            # Try to extract domain or search server name
+            urls = ["mcpd.ddgs"]
+        add_history_entry(
+            question=query,
+            answer=synthesized_answer,
+            confidence=confidence_score,
+            source_type="local" if is_local else "internet",
+            urls_used=urls,
+        )
+    except Exception as e:
+        logger.error(f"Failed to record history entry in MCP server: {e}")
+
     # Format the final response to preserve compatibility
     output = (
         f"=== SYNTHESIZED ANSWER ===\n"
@@ -376,6 +395,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     )
 
     return [TextContent(type="text", text=output)]
+
 
 
 async def main():

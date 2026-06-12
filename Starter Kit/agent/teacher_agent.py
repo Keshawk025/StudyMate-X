@@ -8,9 +8,13 @@ concepts simply, provide examples, rewrite difficult text, and answer follow-up 
 
 import argparse
 import logging
+import os
 from typing import Any, Dict, List, Optional
 
 from tinyagent import AgentConfig, TinyAgent
+
+# Default endpoints falling back to environment variables
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
 
 # Set up logging configuration
 logging.basicConfig(
@@ -24,7 +28,7 @@ def explain_concept(
     concept: str,
     level: str = "simple",
     model_id: str = "openai/local",
-    api_base: str = "http://localhost:8086/v1",
+    api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> str:
     """Explain a technical concept simply using analogies.
 
@@ -70,7 +74,7 @@ def provide_examples(
     concept: str,
     num_examples: int = 2,
     model_id: str = "openai/local",
-    api_base: str = "http://localhost:8086/v1",
+    api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> str:
     """Provide clear, step-by-step examples for a concept.
 
@@ -116,7 +120,7 @@ def rewrite_explanation(
     text: str,
     target_audience: str = "beginner",
     model_id: str = "openai/local",
-    api_base: str = "http://localhost:8086/v1",
+    api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> str:
     """Rewrite a difficult or dense explanation to be more understandable.
 
@@ -161,7 +165,7 @@ def answer_followup(
     question: str,
     history: List[Dict[str, str]],
     model_id: str = "openai/local",
-    api_base: str = "http://localhost:8086/v1",
+    api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> str:
     """Answer a follow-up question in the context of previous conversation history.
 
@@ -212,7 +216,7 @@ def answer_followup(
         )
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="Teacher Agent CLI")
     parser.add_argument(
         "action",
@@ -241,7 +245,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--api-base",
-        default="http://localhost:8086/v1",
+        default=DEFAULT_MODEL_API_BASE,
         help="API base URL",
     )
     args = parser.parse_args()
@@ -263,3 +267,8 @@ if __name__ == "__main__":
     print("\nTeacher Agent Response:")
     print("=" * 60)
     print(res)
+
+
+if __name__ == "__main__":
+    main()
+

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Know Your Docs — Evaluation Report</title>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 2rem;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1, h2, h3 {
+            color: #f8fafc;
+        }
+        header {
+            border-bottom: 1px solid #334155;
+            padding-bottom: 1rem;
+            margin-bottom: 2rem;
+        }
+        .meta {
+            color: #94a3b8;
+            font-size: 0.9rem;
+        }
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+        .metric-card {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #334155;
+            text-align: center;
+        }
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #38bdf8;
+            margin-top: 0.5rem;
+        }
+        .metric-title {
+            color: #94a3b8;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 3rem;
+        }
+        th, td {
+            padding: 1rem;
+            text-align: left;
+            border-bottom: 1px solid #334155;
+        }
+        th {
+            background-color: #1e293b;
+            color: #f8fafc;
+        }
+        tr:hover {
+            background-color: #1e293b4d;
+        }
+        .badge {
+            padding: 0.25rem 0.5rem;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .badge-success { background-color: #059669; color: #ecfdf5; }
+        .badge-error { background-color: #dc2626; color: #fef2f2; }
+        .log-section {
+            background: #1e293b;
+            border-radius: 12px;
+            border: 1px solid #334155;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 0.75rem;
+            margin-bottom: 1rem;
+        }
+        .query-text {
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: #f8fafc;
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            color: #94a3b8;
+        }
+        .answer-box {
+            background: #0f172a;
+            padding: 1rem;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            border-left: 4px solid #38bdf8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Know Your Docs — Evaluation Report</h1>
+            <div class="meta">Generated at: 2026-06-12 11:43:38</div>
+        </header>
+
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-title">Total Queries</div>
+                <div class="metric-value">16</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-title">Routing Accuracy</div>
+                <div class="metric-value">6.2%</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-title">Avg Answer Quality</div>
+                <div class="metric-value">43.8%</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-title">Avg Source Correctness</div>
+                <div class="metric-value">12.5%</div>
+            </div>
+        </div>
+
+        <h2>Category Summary Table</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Count</th>
+                    <th>Routing Accuracy</th>
+                    <th>Avg Answer Quality</th>
+                    <th>Avg Source Correctness</th>
+                    <th>Avg Local Confidence</th>
+                </tr>
+            </thead>
+            <tbody>
+        
+                <tr>
+                    <td><strong>LOCAL_ONLY</strong></td>
+                    <td>7</td>
+                    <td>0.0%</td>
+                    <td>40.0%</td>
+                    <td>0.0%</td>
+                    <td>0.850</td>
+                </tr>
+        
+                <tr>
+                    <td><strong>EXTERNAL_ONLY</strong></td>
+                    <td>4</td>
+                    <td>25.0%</td>
+                    <td>55.0%</td>
+                    <td>0.0%</td>
+                    <td>0.850</td>
+                </tr>
+        
+                <tr>
+                    <td><strong>HYBRID</strong></td>
+                    <td>3</td>
+                    <td>0.0%</td>
+                    <td>40.0%</td>
+                    <td>0.0%</td>
+                    <td>0.850</td>
+                </tr>
+        
+                <tr>
+                    <td><strong>NEGATIVE</strong></td>
+                    <td>2</td>
+                    <td>0.0%</td>
+                    <td>40.0%</td>
+                    <td>100.0%</td>
+                    <td>0.850</td>
+                </tr>
+        
+            </tbody>
+        </table>
+
+        <h2>Detailed Logs</h2>
+    
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#1. "What is the maximum number of retry attempts for failed payments?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#2. "What is the idempotency key format for payment requests?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#3. "Who should I contact if the circuit breaker trips?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#4. "What HTTP status codes are retryable?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#5. "How do I issue a partial refund?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#6. "What is Stripe's current API rate limit?"</div>
+                <span class="badge badge-success">Routing OK</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> external_only</div>
+                <div><strong>Quality Score:</strong> 100.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#7. "What is the current best practice for implementing idempotency keys in payment systems?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> external_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#8. "What exponential backoff algorithm does AWS recommend?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> external_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#9. "How does our retry policy compare to Stripe's recommended retry approach?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> hybrid</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#10. "Our API returns 422 for declined cards. Is this consistent with industry standards?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> hybrid</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#11. "What is the company's vacation policy?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> negative</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 100.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#12. "What SLA is promised for Stripe enterprise support?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#13. "How do I scale up the payment worker pods?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> local_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#14. "What is Stripe's official Python SDK library called?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> external_only</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#15. "Our circuit breaker config config/circuit-breaker.yaml: what are its rules compared to industry best practices?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> hybrid</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 0.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+        <div class="log-section">
+            <div class="log-header">
+                <div class="query-text">#16. "What is the employee dress code policy?"</div>
+                <span class="badge badge-error">Routing Failed</span>
+            </div>
+            <div class="details-grid">
+                <div><strong>Category:</strong> negative</div>
+                <div><strong>Quality Score:</strong> 40.0%</div>
+                <div><strong>Source Correctness:</strong> 100.0%</div>
+                <div><strong>Local Confidence:</strong> 0.850</div>
+            </div>
+        
+            <div class="answer-box">
+                Stripe rate limit is 100 requests per second. Source: stripe.com
+            </div>
+            </div>
+    </div>
+</body>
+</html>

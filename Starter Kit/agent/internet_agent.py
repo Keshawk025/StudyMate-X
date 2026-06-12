@@ -13,8 +13,13 @@ import logging
 import re
 from typing import Any, Dict, List
 
+import os
 from mcpd import McpdClient
 from tinyagent import AgentConfig, TinyAgent
+
+# Default endpoints falling back to environment variables
+DEFAULT_MCPD_URL = os.environ.get("MCPD_URL", "http://localhost:8090")
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
 
 # Set up logging configuration
 logging.basicConfig(
@@ -111,7 +116,7 @@ def run_internet_agent(
     local_confidence: float,
     threshold: float = 0.5,
     model_id: str = "openai/local",
-    model_api_base: str = "http://localhost:8086/v1",
+    model_api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> Dict[str, Any]:
     """Execute the internet retrieval agent workflow.
 
@@ -181,14 +186,14 @@ def run_internet_agent(
         }
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="Internet Retrieval Agent (Fallback)")
     parser.add_argument("query", help="Question to ask the internet agent")
-    parser.add_argument("--mcpd-url", default="http://localhost:8090", help="URL of the mcpd daemon")
+    parser.add_argument("--mcpd-url", default=DEFAULT_MCPD_URL, help="URL of the mcpd daemon")
     parser.add_argument("--local-confidence", type=float, default=0.1, help="Mocked local confidence score")
     parser.add_argument("--threshold", type=float, default=0.5, help="Confidence threshold")
     parser.add_argument("--model", default="openai/local", help="Model ID")
-    parser.add_argument("--api-base", default="http://localhost:8086/v1", help="API base URL")
+    parser.add_argument("--api-base", default=DEFAULT_MODEL_API_BASE, help="API base URL")
     args = parser.parse_args()
 
     client = McpdClient(api_endpoint=args.mcpd_url)
@@ -207,3 +212,8 @@ if __name__ == "__main__":
             print(f"{k.upper()}: {v}")
     except ValueError as e:
         print(f"Error: {e}")
+
+
+if __name__ == "__main__":
+    main()
+

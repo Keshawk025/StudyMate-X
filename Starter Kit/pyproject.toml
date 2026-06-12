@@ -10,6 +10,7 @@ dependencies = [
     "mcpd>=0.1.0",
     "mozilla-ai-tinyagent>=0.1.0",
     "mcp>=1.0.0",
+    "streamlit>=1.30.0",
 ]
 
 [project.scripts]

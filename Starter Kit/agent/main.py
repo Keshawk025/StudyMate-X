@@ -81,6 +81,18 @@ def run_agent(query: str, model_id: str, threshold: float = CONFIDENCE_THRESHOLD
         print(f"[Source: {local_result['filename']} | Confidence: {confidence:.3f}]")
         print("\nAnswer:")
         print(local_result["answer"])
+
+        try:
+            from database.history_db import add_history_entry
+            add_history_entry(
+                question=query,
+                answer=local_result["answer"],
+                confidence=confidence,
+                source_type="local",
+                urls_used=[local_result["filename"]],
+            )
+        except Exception as e:
+            logger.error(f"Failed to save history: {e}")
     else:
         logger.info(
             f"Local search confidence ({confidence:.3f}) < threshold ({threshold:.3f}). "
@@ -107,6 +119,19 @@ def run_agent(query: str, model_id: str, threshold: float = CONFIDENCE_THRESHOLD
         print("\nSources:")
         for url in internet_result.get("urls", []):
             print(f"- {url}")
+
+        try:
+            from database.history_db import add_history_entry
+            add_history_entry(
+                question=query,
+                answer=internet_result.get("summaries", ""),
+                confidence=confidence,
+                source_type="internet",
+                urls_used=internet_result.get("urls", []),
+            )
+        except Exception as e:
+            logger.error(f"Failed to save history: {e}")
+
 
 
 def main():

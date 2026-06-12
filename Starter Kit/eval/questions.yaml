@@ -73,3 +73,29 @@ questions:
     category: negative
     expected_source: none
     expected_keywords: ["don't know", "not in", "no information"]
+
+  - query: "What SLA is promised for Stripe enterprise support?"
+    category: local_only
+    expected_source: search_docs
+    expected_keywords: ["1 hour", "SLA", "Stripe support"]
+
+  - query: "How do I scale up the payment worker pods?"
+    category: local_only
+    expected_source: search_docs
+    expected_keywords: ["payment-workers", "replicas=8", "kubectl scale"]
+
+  - query: "What is Stripe's official Python SDK library called?"
+    category: external_only
+    expected_source: search_text
+    expected_keywords: ["stripe-python", "pip install stripe"]
+
+  - query: "Our circuit breaker config config/circuit-breaker.yaml: what are its rules compared to industry best practices?"
+    category: hybrid
+    expected_source: [search_docs, search_text]
+    expected_keywords: ["circuit-breaker.yaml", "consecutive", "probes"]
+
+  - query: "What is the employee dress code policy?"
+    category: negative
+    expected_source: none
+    expected_keywords: ["don't know", "not in", "no information"]
+
