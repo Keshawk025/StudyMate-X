@@ -288,6 +288,10 @@ def embed_texts(texts: List[str], encoderfile_url: str) -> List[List[float]]:
     return embeddings
 
 
+def tokenize(text: str) -> List[str]:
+    return re.findall(r"\b\w+\b", text.lower())
+
+
 def ingest(corpus_dir: str, encoderfile_url: str, output_path: str) -> None:
     """Main ingestion pipeline.
 
@@ -327,6 +331,7 @@ def ingest(corpus_dir: str, encoderfile_url: str, output_path: str) -> None:
     logger.info(f"Embedding chunks via {encoderfile_url}...")
     batch_size = 32
     all_embeddings: List[List[float]] = []
+    use_tfidf_fallback = False
 
     try:
         for i in range(0, len(chunks), batch_size):
@@ -335,8 +340,50 @@ def ingest(corpus_dir: str, encoderfile_url: str, output_path: str) -> None:
             all_embeddings.extend(batch_embeddings)
             logger.info(f"Embedded {min(i + batch_size, len(chunks))}/{len(chunks)} chunks")
     except Exception as e:
-        logger.error(f"Ingestion failed during chunk embedding: {e}")
-        return
+        logger.warning(f"Ingestion server embedding failed: {e}. Falling back to local TF-IDF indexing...")
+        use_tfidf_fallback = True
+
+    vocabulary: List[str] = []
+    idf: List[float] = []
+    if use_tfidf_fallback:
+        # Build vocabulary from all chunks
+        tokenized_chunks = [tokenize(c["text"]) for c in chunks]
+        vocab_set = set()
+        for words in tokenized_chunks:
+            vocab_set.update(words)
+        vocabulary = sorted(list(vocab_set))
+        vocab_index = {word: idx for idx, word in enumerate(vocabulary)}
+        
+        # Calculate DF (document frequency) for each word
+        df = [0] * len(vocabulary)
+        for words in tokenized_chunks:
+            unique_words = set(words)
+            for w in unique_words:
+                df[vocab_index[w]] += 1
+                
+        # Calculate IDF
+        num_chunks = len(chunks)
+        idf = [float(np.log((1 + num_chunks) / (1 + count)) + 1.0) for count in df]
+        
+        # Calculate TF-IDF vector for each chunk
+        all_embeddings = []
+        for words in tokenized_chunks:
+            tf = {}
+            for w in words:
+                tf[w] = tf.get(w, 0) + 1
+            
+            vec = np.zeros(len(vocabulary), dtype=np.float32)
+            for w, count in tf.items():
+                idx = vocab_index[w]
+                vec[idx] = count * idf[idx]
+                
+            # Normalize to unit length
+            norm = np.linalg.norm(vec)
+            if norm > 0:
+                vec = vec / norm
+            all_embeddings.append(vec.tolist())
+        
+        logger.info(f"Local TF-IDF indexing completed. Vocabulary size: {len(vocabulary)} words.")
 
     # 4. Save vector store
     vector_store = {
@@ -347,6 +394,8 @@ def ingest(corpus_dir: str, encoderfile_url: str, output_path: str) -> None:
             "num_documents": len(docs),
             "num_chunks": len(chunks),
             "embedding_dim": len(all_embeddings[0]) if all_embeddings else 0,
+            "vocabulary": vocabulary,
+            "idf": idf,
         },
     }
 
@@ -368,7 +417,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Ingest documents into vector store")
     parser.add_argument(
         "--corpus-dir",
-        default="corpus/sample",
+        default="corpus",
         help="Directory containing .md/.markdown/.txt/.pdf/.docx files",
     )
     parser.add_argument(

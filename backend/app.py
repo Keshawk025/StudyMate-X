@@ -10,6 +10,7 @@ import os
 import sys
 import logging
 import subprocess
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
@@ -21,8 +22,8 @@ from fastapi.middleware.cors import CORSMiddleware
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WORKSPACE_ROOT))
 
+import agent.patch
 from agent.local_agent import run_local_agent
-from agent.internet_agent import run_internet_agent
 from mcpd import McpdClient
 from database.history_db import add_history_entry, get_history, clear_history
 from agent.quiz_agent import generate_quiz
@@ -84,7 +85,7 @@ def rebuild_vector_store_background():
     """Trigger ingest.py execution in background."""
     logger.info("Starting background vector store rebuild...")
     try:
-        cmd = ["uv", "run", "scripts/ingest.py"]
+        cmd = ["uv", "run", "scripts/ingest.py", "--corpus-dir", "corpus"]
         result = subprocess.run(
             cmd,
             cwd=str(WORKSPACE_ROOT),
@@ -96,6 +97,20 @@ def rebuild_vector_store_background():
         logger.info("Background vector store rebuild finished successfully.")
     except Exception as e:
         logger.error(f"Background vector store ingestion failed: {e}")
+
+
+def is_greeting(query: str) -> bool:
+    """Detect simple greetings and small talk that should bypass RAG."""
+    text = query.strip().lower()
+    if not text:
+        return True
+
+    greeting_patterns = [
+        r"^(hi|hello|hey|yo|good morning|good afternoon|good evening)\b",
+        r"^(thanks|thank you|thx)\b",
+        r"^(how are you|how's it going|what's up)\b",
+    ]
+    return any(re.match(pattern, text) for pattern in greeting_patterns)
 
 
 # --- Endpoints ---
@@ -144,44 +159,99 @@ def api_get_files():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.delete("/api/files/{filename}")
+def api_delete_file(filename: str, background_tasks: BackgroundTasks):
+    """Delete a document from corpus directory and trigger background ingestion rebuild."""
+    try:
+        target_path = CORPUS_DIR / filename
+        # Security check: verify no path traversal
+        if not target_path.resolve().is_relative_to(CORPUS_DIR.resolve()):
+            raise HTTPException(status_code=400, detail="Invalid filename path traversal attempt.")
+
+        if not target_path.exists():
+            raise HTTPException(status_code=404, detail="File not found.")
+
+        target_path.unlink()
+        logger.info(f"Successfully deleted file: {filename}")
+
+        # Trigger background task to rebuild vector database
+        background_tasks.add_task(rebuild_vector_store_background)
+
+        return {
+            "success": True,
+            "message": f"Successfully deleted '{filename}' and triggered vector store rebuild."
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to delete file {filename}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/api/chat")
 def api_chat(payload: ChatRequest):
-    """Process user queries through RAG sequential routing + web search fallback."""
+    """Process user queries with document-first routing.
+
+    - No documents uploaded -> answer directly with Groq
+    - Documents uploaded -> answer from retrieved local passages only
+    """
     query = payload.query
-    threshold = payload.threshold or 0.5
     logger.info(f"Received API chat query: '{query}'")
 
     try:
-        # 1. Local retrieval first
-        local_res = run_local_agent(
-            query=query,
-            vector_store_path=VECTOR_STORE_PATH,
-        )
-        confidence = local_res.get("confidence_score", 0.0)
+        if is_greeting(query):
+            logger.info("Greeting detected. Answering directly with Groq and skipping RAG.")
+            answer = _ask_groq_direct(query)
+            agent_type = "groq_direct"
+            confidence = 0.0
+            sources = ["Groq AI (greeting)"]
+            urls_used = []
+            add_history_entry(
+                question=query,
+                answer=answer,
+                confidence=confidence,
+                source_type=agent_type,
+                urls_used=urls_used,
+            )
+            return {
+                "answer": answer,
+                "confidence": confidence,
+                "agent": agent_type,
+                "sources": sources,
+            }
 
-        if confidence >= threshold:
-            # Route to local
+        # --- Check whether any documents have been uploaded ---
+        corpus_files = [
+            p for p in CORPUS_DIR.iterdir()
+            if p.is_file() and not p.name.startswith(".")
+        ] if CORPUS_DIR.exists() else []
+
+        has_docs = len(corpus_files) > 0 and Path(VECTOR_STORE_PATH).exists()
+
+        if not has_docs:
+            # ── Path 1: No documents uploaded ──────────────────────────────
+            # Answer directly via Groq without any local search
+            logger.info("No documents in corpus. Answering directly with Groq.")
+            answer = _ask_groq_direct(query)
+            agent_type = "groq_direct"
+            confidence = 0.0
+            sources = ["Groq AI (llama-3.3-70b-versatile)"]
+            urls_used = []
+
+        else:
+            # ── Documents exist: answer from local RAG only ────────────────
+            local_res = run_local_agent(
+                query=query,
+                vector_store_path=VECTOR_STORE_PATH,
+                confidence_threshold=payload.threshold if payload.threshold is not None else 0.5,
+            )
+            confidence = local_res.get("confidence_score", 0.0)
             answer = local_res["answer"]
             agent_type = "local"
             sources = [local_res["filename"]]
             urls_used = [local_res["filename"]]
-        else:
-            # Route to web search fallback
-            logger.info(f"Local confidence ({confidence:.3f}) below threshold. Falling back to Web.")
-            
-            internet_res = run_internet_agent(
-                query=query,
-                client=mcp_client,
-                local_confidence=confidence,
-                threshold=threshold,
-            )
-            
-            answer = internet_res.get("summaries", "No information retrieved from the internet.")
-            agent_type = "internet"
-            sources = internet_res.get("urls", ["mcpd.ddgs"])
-            urls_used = internet_res.get("urls", [])
 
-        # Persist entry to SQLite history database
+        # Persist to SQLite history
         add_history_entry(
             question=query,
             answer=answer,
@@ -200,6 +270,93 @@ def api_chat(payload: ChatRequest):
     except Exception as e:
         logger.error(f"Chat pipeline execution failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+def _ask_groq_direct(query: str, model_id: str | None = None) -> str:
+    """Call Groq directly without any document context.
+
+    Used when:
+    - No documents have been uploaded yet, OR
+    - Local document search confidence is too low to be useful.
+
+    Automatically falls back to a smaller/cheaper model if rate limited.
+    """
+    import requests as _req
+
+    groq_api_base = os.environ.get(
+        "MODEL_API_BASE",
+        os.environ.get("API_BASE", "https://api.groq.com/openai/v1")
+    )
+    groq_api_key = os.environ.get(
+        "GROQ_API_KEY",
+        ""
+    )
+
+    # Ordered list of models to try — start with best, fall back to smaller
+    if model_id is None:
+        env_model = os.environ.get("MODEL_ID", "llama-3.3-70b-versatile")
+        for prefix in ("openai/", "groq/"):
+            if env_model.startswith(prefix):
+                env_model = env_model[len(prefix):]
+                break
+        model_id = env_model
+    else:
+        for prefix in ("openai/", "groq/"):
+            if model_id.startswith(prefix):
+                model_id = model_id[len(prefix):]
+                break
+
+    fallback_models = [model_id, "llama-3.1-8b-instant", "gemma2-9b-it"]
+
+    system_prompt = (
+        "You are StudyMate-X, a helpful AI study assistant. "
+        "Answer the user's question clearly and concisely. "
+        "If the question is about a specific document the user may have uploaded, "
+        "let them know you don't have access to any documents yet and suggest they upload one."
+    )
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {groq_api_key}",
+    }
+
+    last_error = None
+    for attempt_model in fallback_models:
+        body = {
+            "model": attempt_model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": query},
+            ],
+            "temperature": 0.4,
+        }
+        try:
+            resp = _req.post(
+                f"{groq_api_base}/chat/completions",
+                json=body,
+                headers=headers,
+                timeout=30,
+            )
+            if resp.status_code == 429:
+                logger.warning(f"Rate limit hit for model '{attempt_model}', trying next fallback...")
+                last_error = resp.text
+                continue
+            resp.raise_for_status()
+            answer = resp.json()["choices"][0]["message"]["content"].strip()
+            if attempt_model != model_id:
+                logger.info(f"Answered using fallback model: {attempt_model}")
+            return answer
+        except Exception as e:
+            logger.error(f"Groq call failed with model '{attempt_model}': {type(e).__name__}: {e}", exc_info=False)
+            last_error = str(e)
+
+    # All models exhausted
+    logger.error(f"All Groq models rate-limited or failed. Last error: {last_error}")
+    return (
+        "⚠️ The AI service is temporarily rate-limited due to high usage. "
+        "Please wait a few minutes and try again, or upgrade the Groq plan for higher limits."
+    )
+
 
 
 @app.post("/api/upload")

@@ -7,6 +7,7 @@ public information from the internet. It operates strictly as a fallback agent
 and is never run first.
 """
 
+import agent.patch
 import argparse
 import json
 import logging
@@ -19,7 +20,8 @@ from tinyagent import AgentConfig, TinyAgent
 
 # Default endpoints falling back to environment variables
 DEFAULT_MCPD_URL = os.environ.get("MCPD_URL", "http://localhost:8090")
-DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "https://api.groq.com/openai/v1"))
+DEFAULT_MODEL_ID = os.environ.get("MODEL_ID", "openai/llama-3.3-70b-versatile")
 
 # Set up logging configuration
 logging.basicConfig(
@@ -115,7 +117,7 @@ def run_internet_agent(
     client: McpdClient,
     local_confidence: float,
     threshold: float = 0.5,
-    model_id: str = "openai/local",
+    model_id: str = DEFAULT_MODEL_ID,
     model_api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> Dict[str, Any]:
     """Execute the internet retrieval agent workflow.
@@ -161,11 +163,15 @@ def run_internet_agent(
 
     try:
         logger.info(f"Creating internet retrieval agent with model {model_id}...")
+        api_key = "local"
+        if "groq.com" in model_api_base:
+            api_key = os.environ.get("GROQ_API_KEY", "")
+
         agent = TinyAgent.create(
             AgentConfig(
                 model_id=model_id,
                 api_base=model_api_base,
-                api_key="local",
+                api_key=api_key,
                 instructions=INTERNET_AGENT_INSTRUCTIONS,
                 tools=tools,
             ),
@@ -216,4 +222,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

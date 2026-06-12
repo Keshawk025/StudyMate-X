@@ -38,6 +38,8 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, TextContent
 
+from agent.rag_utils import extractive_answer
+
 # --- Logging Configuration ---
 # MCP servers MUST log to stderr because stdout is reserved for JSON-RPC messages.
 logging.basicConfig(
@@ -70,36 +72,76 @@ def load_vector_store(path: str) -> dict:
     return store
 
 
-def embed_query(query: str) -> np.ndarray:
-    """Embed a query string using the encoderfile REST API."""
-    response = requests.post(
-        f"{ENCODERFILE_URL}/predict",
-        json={"inputs": [query], "normalize": True},
-        headers={"Content-Type": "application/json"},
-        timeout=10,
-    )
-    response.raise_for_status()
-    data = response.json()
+def tokenize(text: str) -> list[str]:
+    return re.findall(r"\b\w+\b", text.lower())
 
-    results = data.get("results", data)
-    result = results[0]
-    if isinstance(result, list):
-        vec = result
-    else:
-        token_embs = result.get("embeddings", result.get("logits", []))
-        if token_embs and isinstance(token_embs[0], dict):
-            # API returns per-token embeddings; mean-pool to get sentence vector
-            vecs = np.array([t["embedding"] for t in token_embs], dtype=np.float32)
-            vec = vecs.mean(axis=0)
+
+def embed_query_tfidf(query: str, store: dict) -> np.ndarray:
+    metadata = store.get("metadata", {})
+    vocabulary = metadata.get("vocabulary")
+    idf = metadata.get("idf")
+    if not vocabulary or not idf:
+        # Fallback to simple constant vector if vocabulary is not present
+        dim = metadata.get("embedding_dim", 384) or 384
+        return np.ones(dim, dtype=np.float32) / np.sqrt(dim)
+    
+    words = tokenize(query)
+    # Count term frequencies
+    tf = {}
+    for w in words:
+        tf[w] = tf.get(w, 0) + 1
+    
+    # Create query vector
+    vec = np.zeros(len(vocabulary), dtype=np.float32)
+    for i, word in enumerate(vocabulary):
+        if word in tf:
+            vec[i] = tf[word] * idf[i]
+            
+    # Normalize L2 norm
+    norm = np.linalg.norm(vec)
+    if norm > 0:
+        vec = vec / norm
+    return vec
+
+
+def embed_query(query: str, store: dict = None) -> np.ndarray:
+    """Embed a query string using the encoderfile REST API with TF-IDF fallback."""
+    try:
+        response = requests.post(
+            f"{ENCODERFILE_URL}/predict",
+            json={"inputs": [query], "normalize": True},
+            headers={"Content-Type": "application/json"},
+            timeout=2,
+        )
+        response.raise_for_status()
+        data = response.json()
+
+        results = data.get("results", data)
+        result = results[0]
+        if isinstance(result, list):
+            vec = result
         else:
-            vec = token_embs
+            token_embs = result.get("embeddings", result.get("logits", []))
+            if token_embs and isinstance(token_embs[0], dict):
+                # API returns per-token embeddings; mean-pool to get sentence vector
+                vecs = np.array([t["embedding"] for t in token_embs], dtype=np.float32)
+                vec = vecs.mean(axis=0)
+            else:
+                vec = token_embs
 
-    return np.array(vec, dtype=np.float32)
+        return np.array(vec, dtype=np.float32)
+    except Exception as e:
+        logger.warning(f"Could not connect to encoderfile embedding server ({e}). Using local TF-IDF fallback embedding.")
+        if store:
+            return embed_query_tfidf(query, store)
+        else:
+            dim = 384
+            return np.ones(dim, dtype=np.float32) / np.sqrt(dim)
 
 
 def search(store: dict, query: str, top_k: int = TOP_K) -> list[dict]:
     """Search the vector store for chunks similar to the query."""
-    query_vec = embed_query(query)
+    query_vec = embed_query(query, store)
     embeddings = store["_embeddings_np"]
 
     # Cosine similarity (vectors are already normalized)
@@ -173,51 +215,23 @@ def synthesize_answer(
     query: str,
     context: str,
     is_local: bool,
-    model_api_base: str = "http://localhost:8086/v1",
+    model_api_base: str = None,
 ) -> str:
-    """Synthesize a final response using local llamafile based on context.
+    """Synthesize a final response using LLM based on context.
 
     Args:
         query: The user query string.
         context: Context text retrieved from search results.
         is_local: Boolean indicating if context came from local documents.
-        model_api_base: Base URL for local llamafile.
+        model_api_base: Base URL for LLM.
 
     Returns:
         The synthesized response text.
     """
-    logger.info("Requesting llamafile synthesis")
+    logger.info("Using extractive document-only synthesis")
     source_type = "internal documentation" if is_local else "public web search"
-    prompt = (
-        f"You are a helpful assistant. Synthesize a clean, accurate, and concise answer "
-        f"to the user's query based ONLY on the retrieved {source_type} context below. "
-        f"Do not make up facts or extrapolate beyond the provided context. "
-        f"Always cite the source document name or URL if present.\n\n"
-        f"Retrieved Context:\n{context}\n\n"
-        f"Query: {query}\n"
-        f"Answer:"
-    )
-
-    try:
-        response = requests.post(
-            f"{model_api_base}/chat/completions",
-            json={
-                "model": "openai/local",
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.2,
-            },
-            headers={"Content-Type": "application/json"},
-            timeout=30,
-        )
-        response.raise_for_status()
-        data = response.json()
-        return data["choices"][0]["message"]["content"].strip()
-    except Exception as e:
-        logger.error(f"Llamafile synthesis execution failed: {e}")
-        return (
-            f"Error: Llamafile synthesis failed. (Make sure llamafile is running "
-            f"on {model_api_base})"
-        )
+    label = "retrieved internal documentation" if is_local else "retrieved web context"
+    return extractive_answer(query, context, source_label=label)
 
 
 # --- MCP Server ---
@@ -326,6 +340,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
         mcpd_success = False
         try:
             # Query the ddgs server via mcpd endpoint
+            # mcpd returns a plain JSON value (string, list, or dict) — not {"content": [...]}
             ddg_url = "http://localhost:8090/api/v1/servers/ddgs/tools/search_text"
             response = requests.post(
                 ddg_url,
@@ -333,16 +348,37 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                 headers={"Content-Type": "application/json"},
                 timeout=10,
             )
+            logger.info(f"mcpd ddgs response status: {response.status_code}")
             if response.status_code == 200:
-                data = response.json()
-                # Parse standard MCP tool call response
-                if "content" in data and isinstance(data["content"], list):
-                    web_text = data["content"][0].get("text", "")
+                raw = response.json()
+                # mcpd wraps the MCP tool result as a plain JSON value:
+                # - It may be a list of result dicts, a string, or a nested list
+                if isinstance(raw, list) and raw:
+                    # List of result dicts with 'title', 'href', 'body'
+                    parts = []
+                    for item in raw:
+                        if isinstance(item, dict):
+                            title = item.get("title", "")
+                            body = item.get("body", item.get("snippet", ""))
+                            href = item.get("href", item.get("url", ""))
+                            parts.append(f"{title}\n{body}\nURL: {href}")
+                        else:
+                            parts.append(str(item))
+                    web_text = "\n\n".join(parts)
+                elif isinstance(raw, str) and raw.strip() and raw.strip() != '[]':
+                    web_text = raw
+                elif isinstance(raw, dict):
+                    # MCP-style {"content": [{"text": ...}]}
+                    if "content" in raw and isinstance(raw["content"], list):
+                        web_text = raw["content"][0].get("text", "")
+                    else:
+                        web_text = str(raw)
                 else:
-                    web_text = str(data)
+                    web_text = ""
+                    logger.warning(f"mcpd ddgs returned empty or unrecognised response: {raw!r}")
 
                 if web_text:
-                    retrieved_info = f"[Source: mcpd.ddgs]\n{web_text}"
+                    retrieved_info = f"[Source: DuckDuckGo via mcpd.ddgs]\n{web_text}"
                     context_text = web_text
                     mcpd_success = True
                     logger.info("Successfully retrieved search results via mcpd ddgs server.")

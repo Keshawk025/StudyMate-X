@@ -6,6 +6,7 @@ This module implements a quiz agent that uses llamafile to generate MCQs,
 True/False, and Short-Answer questions based on a provided document context.
 """
 
+import agent.patch
 import argparse
 import json
 import logging
@@ -17,7 +18,8 @@ from typing import Any, Dict, List, Optional
 from tinyagent import AgentConfig, TinyAgent
 
 # Default endpoints falling back to environment variables
-DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "https://api.groq.com/openai/v1"))
+DEFAULT_MODEL_ID = os.environ.get("MODEL_ID", "openai/llama-3.3-70b-versatile")
 
 # Set up logging configuration
 logging.basicConfig(
@@ -142,7 +144,7 @@ def generate_quiz(
     context: str,
     num_questions: int = 3,
     question_types: List[str] = ["mcq", "tf", "short"],
-    model_id: str = "openai/local",
+    model_id: str = DEFAULT_MODEL_ID,
     api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> List[Dict[str, Any]]:
     """Generate quiz questions based on the provided document context.
@@ -167,11 +169,15 @@ def generate_quiz(
     )
 
     try:
+        api_key = "local"
+        if "groq.com" in api_base:
+            api_key = os.environ.get("GROQ_API_KEY", "")
+
         agent = TinyAgent.create(
             AgentConfig(
                 model_id=model_id,
                 api_base=api_base,
-                api_key="local",
+                api_key=api_key,
                 instructions=QUIZ_AGENT_INSTRUCTIONS,
                 tools=[],  # Offline generation
             ),
@@ -247,4 +253,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

@@ -6,6 +6,7 @@ This module implements an educational assistant that generates summaries,
 bullet notes, flashcards, and key points from retrieved document context.
 """
 
+import agent.patch
 import argparse
 import json
 import logging
@@ -22,13 +23,29 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Default model API base falling back to environment variables
-DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "http://localhost:8086/v1"))
+# Default endpoints falling back to environment variables
+DEFAULT_MODEL_API_BASE = os.environ.get("MODEL_API_BASE", os.environ.get("API_BASE", "https://api.groq.com/openai/v1"))
+DEFAULT_MODEL_ID = os.environ.get("MODEL_ID", "openai/llama-3.3-70b-versatile")
+
+
+def create_revision_agent(model_id: str, api_base: str, instructions: str) -> TinyAgent:
+    api_key = "local"
+    if "groq.com" in api_base:
+        api_key = os.environ.get("GROQ_API_KEY", "")
+    return TinyAgent.create(
+        AgentConfig(
+            model_id=model_id,
+            api_base=api_base,
+            api_key=api_key,
+            instructions=instructions,
+            tools=[],
+        )
+    )
 
 
 def generate_summary(
     context: str,
-    model_id: str = "openai/local",
+    model_id: str = DEFAULT_MODEL_ID,
     api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> str:
     """Generate a clean and cohesive summary paragraph from context.
@@ -36,7 +53,7 @@ def generate_summary(
     Args:
         context: Retrieved document context.
         model_id: Model ID for generation.
-        api_base: API base URL for the local LLM.
+        api_base: API base URL for the LLM.
 
     Returns:
         The generated summary.
@@ -49,15 +66,7 @@ def generate_summary(
     )
 
     try:
-        agent = TinyAgent.create(
-            AgentConfig(
-                model_id=model_id,
-                api_base=api_base,
-                api_key="local",
-                instructions=instructions,
-                tools=[],
-            ),
-        )
+        agent = create_revision_agent(model_id, api_base, instructions)
         trace = agent.run(context)
         return getattr(trace, "final_output", str(trace))
     except Exception as e:
@@ -67,7 +76,7 @@ def generate_summary(
 
 def generate_bullet_notes(
     context: str,
-    model_id: str = "openai/local",
+    model_id: str = DEFAULT_MODEL_ID,
     api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> List[str]:
     """Generate a list of structured study bullet notes from context.
@@ -75,7 +84,7 @@ def generate_bullet_notes(
     Args:
         context: Retrieved document context.
         model_id: Model ID for generation.
-        api_base: API base URL for the local LLM.
+        api_base: API base URL for the LLM.
 
     Returns:
         A list of study notes.
@@ -89,15 +98,7 @@ def generate_bullet_notes(
     )
 
     try:
-        agent = TinyAgent.create(
-            AgentConfig(
-                model_id=model_id,
-                api_base=api_base,
-                api_key="local",
-                instructions=instructions,
-                tools=[],
-            ),
-        )
+        agent = create_revision_agent(model_id, api_base, instructions)
         trace = agent.run(context)
         output_text = getattr(trace, "final_output", str(trace))
 
@@ -118,7 +119,7 @@ def generate_bullet_notes(
 
 def generate_flashcards(
     context: str,
-    model_id: str = "openai/local",
+    model_id: str = DEFAULT_MODEL_ID,
     api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> List[Dict[str, str]]:
     """Generate a list of flashcard Q&A objects from context.
@@ -126,7 +127,7 @@ def generate_flashcards(
     Args:
         context: Retrieved document context.
         model_id: Model ID for generation.
-        api_base: API base URL for the local LLM.
+        api_base: API base URL for the LLM.
 
     Returns:
         A list of dicts containing 'front' (question) and 'back' (answer).
@@ -144,15 +145,7 @@ def generate_flashcards(
     )
 
     try:
-        agent = TinyAgent.create(
-            AgentConfig(
-                model_id=model_id,
-                api_base=api_base,
-                api_key="local",
-                instructions=instructions,
-                tools=[],
-            ),
-        )
+        agent = create_revision_agent(model_id, api_base, instructions)
         trace = agent.run(context)
         response_text = getattr(trace, "final_output", str(trace)).strip()
 
@@ -203,7 +196,7 @@ def generate_flashcards(
 
 def generate_key_points(
     context: str,
-    model_id: str = "openai/local",
+    model_id: str = DEFAULT_MODEL_ID,
     api_base: str = DEFAULT_MODEL_API_BASE,
 ) -> List[str]:
     """Generate a list of core key points and takeaways from context.
@@ -211,7 +204,7 @@ def generate_key_points(
     Args:
         context: Retrieved document context.
         model_id: Model ID for generation.
-        api_base: API base URL for the local LLM.
+        api_base: API base URL for the LLM.
 
     Returns:
         A list of key points.
@@ -225,15 +218,7 @@ def generate_key_points(
     )
 
     try:
-        agent = TinyAgent.create(
-            AgentConfig(
-                model_id=model_id,
-                api_base=api_base,
-                api_key="local",
-                instructions=instructions,
-                tools=[],
-            ),
-        )
+        agent = create_revision_agent(model_id, api_base, instructions)
         trace = agent.run(context)
         output_text = getattr(trace, "final_output", str(trace))
 
