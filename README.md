@@ -1,178 +1,94 @@
+# StudyMate-X
 
-<p align="center">
-  <picture>
-    <img src="docs/assets/mcpd-logo.png" alt="mcpd" width="200"/>
-  </picture>
-</p>
+An AI study assistant that answers questions from your own documents, generates quizzes, and creates revision notes — built with a local RAG pipeline, MCP-based tool orchestration, and an LLM fallback chain.
 
-<div align="center"><b>Run your agents, not your infrastructure.</b></div>
+## What it does
 
+Upload your notes, PDFs, or docs, and StudyMate-X:
+- **Answers questions grounded in your material** — retrieval runs entirely against your own uploaded corpus, not the open web
+- **Generates quizzes** — MCQ, true/false, and short-answer questions pulled from your content
+- **Creates revision material** — summaries, bullet notes, key points, or flashcards on demand
+- **Falls back gracefully** — if no documents are uploaded, or local retrieval confidence is too low, it answers directly via LLM instead of forcing a bad grounded answer
+- **Keeps a query history** — every question, answer, and confidence score is logged to SQLite for review
 
-Built by [Mozilla AI](https://mozilla.ai)
+## Architecture
 
-📚 [mcpd official docs](https://mozilla-ai.github.io/mcpd/)
-
----
-
-`mcpd` is a daemon that manages your MCP servers via declarative configuration, exposing them as clean HTTP endpoints. This bridges the gap between your agents and your infrastructure, handling the messy work of lifecycle management, secret injection, and environment promotion so you don't have to.
-
-## ⚙️ How it Works
-
-Under the hood, mcpd spawns MCP servers as STDIO subprocesses and proxies requests over HTTP.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mcpd-architecture-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/mcpd-architecture-light.svg">
-    <img alt="mcpd Architecture Diagram" src="docs/assets/mcpd-architecture-light.svg" width="800">
-  </picture>
-</p>
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-You need the following installed before running `mcpd`:
-- [**Docker**](https://www.docker.com/products/docker-desktop/)
-- [**npx**](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm) (Node.js package runner)
-- [**uvx**](https://docs.astral.sh/uv/getting-started/installation/) (Universal virtual environment manager)
-
-
-### Installation
-
-#### via Homebrew
-
-(Works for both macOS and Linux)
-
-Add the Mozilla.ai tap:
-
-```bash
-brew tap mozilla-ai/tap
+```
+Next.js frontend  →  FastAPI backend  →  mcpd (MCP daemon)  →  MCP tool servers
+                            │                                    ├─ rag        (local doc search)
+                            │                                    └─ ddgs       (web search, no API key)
+                            │
+                            ├─ Local RAG agent (TinyAgent)
+                            │    → embeds query (local encoder service, TF-IDF fallback)
+                            │    → cosine similarity search over a local JSON vector store
+                            │    → confidence-gated: low-confidence hits don't get forced as answers
+                            │
+                            └─ Groq LLM layer (llama-3.3-70b-versatile)
+                                 → auto-falls back to llama-3.1-8b-instant → gemma2-9b-it on rate limits
 ```
 
-Then install `mcpd`:
+**Routing logic** (`backend/app.py`):
+1. Greetings/small talk bypass retrieval entirely and go straight to the LLM.
+2. No documents uploaded yet → answer directly via Groq.
+3. Documents present → retrieve from the local vector store; only answer from retrieved context if similarity confidence clears the configured threshold.
 
-```bash
-brew install mcpd
+Document ingestion runs as a background task on upload/delete, so the vector store rebuilds without blocking the API.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Frontend | Next.js 16, React 19, Tailwind CSS 4 |
+| Backend | FastAPI, Uvicorn |
+| Agent orchestration | [mcpd](https://github.com/mozilla-ai/mcpd) (MCP server lifecycle management), [TinyAgent](https://github.com/mozilla-ai/tinyagent) |
+| Retrieval | Local vector store (JSON) with TF-IDF-backed embeddings, cosine similarity |
+| Tool servers (MCP) | `rag` — local document search · `ddgs` — key-free web search (text/news/images/videos/books + content extraction) |
+| LLM | Groq (`llama-3.3-70b-versatile`, with automatic fallback to smaller models under rate limits) |
+| Persistence | SQLite (query/answer history) |
+
+## Project structure
+
+```
+frontend-next/     Next.js UI
+backend/            FastAPI app — chat routing, upload, quiz, revision, history endpoints
+agent/              Local RAG agent, quiz agent, revision agent (TinyAgent-based)
+database/           SQLite history logging
+scripts/            Corpus ingestion (chunking + embedding)
+tools/ddgs-mcp-server/   Custom MCP server for key-free web search
+eval/               Evaluation harness for routing accuracy and answer quality
+corpus/             Uploaded source documents (gitignored at runtime)
+.mcpd.toml          Declarative MCP server configuration
 ```
 
-Or install directly from the cask:
+## Running locally
 
 ```bash
-brew install --cask mozilla-ai/tap/mcpd
+# 1. Install the local RAG MCP server as a uv tool
+uv tool install --editable . --force
+
+# 2. Install the web search MCP server
+uv tool install --editable ./tools/ddgs-mcp-server --force
+
+# 3. Start the MCP daemon
+mcpd daemon --dev --log-level=DEBUG
+# API docs available at http://localhost:8090/docs
+
+# 4. Set your Groq API key
+export GROQ_API_KEY=your_key_here
+
+# 5. Start the backend
+cd backend && uvicorn app:app --reload
+
+# 6. Start the frontend
+cd frontend-next && npm install && npm run dev
 ```
 
-Please read our docs to install via [GitHub releases](https://mozilla-ai.github.io/mcpd/installation/#via-github-releases) or [local Go Binary build](https://mozilla-ai.github.io/mcpd/installation/#via-local-go-binary-build).
+## Evaluation
 
-### Using mcpd
+`eval/run_eval.py` runs a labeled query set across four routing categories — `LOCAL_ONLY`, `EXTERNAL_ONLY`, `HYBRID`, and `NEGATIVE` (queries with no good answer in either source) — and scores routing accuracy, answer quality, and source correctness against expected outcomes.
 
-```bash
-# Initialize a new project and create a new .mcpd.toml file
-mcpd init
+> **Note:** the current `eval_report.md` reflects a run that hit the Groq free-tier daily token cap partway through (visible in the error logs), not actual model/routing performance. Re-run with a fresh key/day for representative numbers.
 
-# Add an MCP server to .mcpd.toml
-mcpd add time
+## Origins
 
-# Set the local timezone for the MCP server
-mcpd config args set time -- --local-timezone=Europe/London
-
-# Start the daemon in dev mode with debug logging
-mcpd daemon --dev --log-level=DEBUG --log-path=$(pwd)/mcpd.log
-```
-
-Now that the daemon is running, let's call the `get_current_time` tool provided by the `time` MCP server
-
-```bash
-# Check the time
-curl -s --request POST \
-  --url http://localhost:8090/api/v1/servers/time/tools/get_current_time \
-  --header 'Accept: application/json, application/problem+json' \
-  --header 'Content-Type: application/json' \
-  --data '{
-  "timezone": "Europe/Warsaw"
-}'
-```
-
-API docs will be available at [http://localhost:8090/docs](http://localhost:8090/docs).
-
-## 💡 Why `mcpd`? 
-
-Engineering teams build agents that work locally, then struggle to make them production-ready across environments. mcpd bridges this gap with declarative configuration and secure secrets management.
-
-- Declarative & reproducible – .mcpd.toml defines your tool infrastructure
-- Language-agnostic – Python, JS, Docker containers via unified HTTP API
-- Dev-to-prod ready – Same config works locally and in containers
-
-## 🏗️ Built for Dev & Production
-
-| Development Workflow                                                              | Production Benefit                                         |
-|-----------------------------------------------------------------------------------|------------------------------------------------------------|
-| `mcpd daemon` runs everything locally                                             | Same daemon runs in containers                             |
-| `.mcpd.toml` version-controlled configs                                           | Declarative infrastructure as code                         |
-| Local secrets in `~/.config/mcpd/`                                                | Secure secrets injection via control plane                 |
-| `mcpd config export` exports version-control safe snapshot of local configuration | Sanitized secrets config and templates for CI/CD pipelines |
-
-## 📦 SDKs
-
-### `mcpd` SDKs
-
-| Language   | Repository                                                               | Status |
-|------------|--------------------------------------------------------------------------|--------|
-| Python     | [mcpd-sdk-python](https://github.com/mozilla-ai/mcpd-sdk-python)         | ✅      |
-| JavaScript | [mcpd-sdk-javascript](https://github.com/mozilla-ai/mcpd-sdk-javascript) | ✅      |
-
-
-### `mcpd` plugin SDKs
-
-Plugin SDKs are built using the [mcpd plugin Protocol Buffers specification](https://github.com/mozilla-ai/mcpd-proto).
-
-| Language | Repository                                                                       | Status |
-|----------|----------------------------------------------------------------------------------|--------|
-| Go       | [mcpd-plugins-sdk-go](https://github.com/mozilla-ai/mcpd-plugins-sdk-go)         | ✅      |
-| .NET     | [mcpd-plugins-sdk-dotnet](https://github.com/mozilla-ai/mcpd-plugins-sdk-dotnet) | ✅      |
-| Python   | [mcpd-plugins-sdk-python](https://github.com/mozilla-ai/mcpd-plugins-sdk-python) | ✅      |
-
-## 💻 Development
-
-If you are developing `mcpd`, you will need:
-- [**Go**](https://go.dev/doc/install) (v1.25.1+ recommended)
-
-Build local code:
-```bash
-make build
-```
-
-Run tests:
-```bash
-make test
-```
-
-Validate Mozilla AI registry (when modifying registry files):
-```bash
-make validate-registry
-```
-
-Run the local documentation site (requires `uv`), dynamically generates command line documentation:
-```bash
-make docs
-```
-
-## 🧩 The Mozilla.ai Stack
-`mcpd` is the "Tooling Layer" of the Mozilla.ai ecosystem. These tools are designed to work together or standalone.
-
-| Layer | Tool                                                                       | Function |
-|----------|----------------------------------------------------------------------------------|--------|
-| Compute       | [llamafile](https://github.com/mozilla-ai/llamafile)         |  Local LLM inference server |
-|Interface      | [any-llm](https://github.com/mozilla-ai/any-llm)| Unified Python library for LLM inference |
-| Logic     | [any-agent](https://github.com/mozilla-ai/any-agent) | Orchestration and agent loops |
-| Tools   | [mcpd](https://github.com/mozilla-ai/mcpd) | **(You are here)** Tool sandbox & router |
-| Safety  | [any-guardrail](https://github.com/mozilla-ai/any-guardrail)| Input/Output validation |
-
-## 🤝 Contributing
-
-Please see our [Contributing to mcpd](CONTRIBUTING.md) guide for more information. 
-
-## 📄 License
-
-[Licensed](LICENSE) under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
-
+Built on top of a hackathon starter kit (local RAG + MCP + TinyAgent) and extended with quiz generation, revision-note generation, corpus management, query history, and a routing-accuracy evaluation harness.
